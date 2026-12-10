@@ -29,3 +29,16 @@ func TestWorkspaceRefusesTestEdits(t *testing.T) {
 		t.Fatalf("want read-only refusal, got %v", err)
 	}
 }
+
+func TestExcludedPathsRefused(t *testing.T) {
+	ws := Workspace{Root: t.TempDir()}
+	for _, p := range []string{".git/hooks/pre-commit", "a/../.git/config", "../.git/x"} {
+		in, _ := json.Marshal(map[string]string{"path": p, "content": "x"})
+		if _, err := ws.Execute(context.Background(), "write_file", in); err == nil {
+			t.Errorf("write_file %q: want refused, got nil error", p)
+		}
+		if _, err := ws.Execute(context.Background(), "read_file", in); err == nil {
+			t.Errorf("read_file %q: want refused, got nil error", p)
+		}
+	}
+}

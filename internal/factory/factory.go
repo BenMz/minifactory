@@ -85,22 +85,8 @@ func DefaultOptions(log io.Writer) Options {
 	}
 }
 
-// RunTask is the whole station: sandbox -> agent -> gates -> feedback -> retry.
-//
-// EXERCISE (Phase 4): after gates pass, hand the diff to a REVIEWER agent with a
-// different system prompt and no write_file tool. If it rejects, feed its
-// reasons back like a failed gate.
-//
-// EXERCISE (Phase 5): add a token budget to Options and stop when Usage.Total()
-// goes over it. Budgets are stop rules too.
+// RunTask prepares a sandbox from task/starter, then runs the factory in it.
 func RunTask(ctx context.Context, m llm.Model, task Task, opt Options) (Run, error) {
-	start := time.Now()
-	logf := func(format string, a ...any) {
-		if opt.Log != nil {
-			fmt.Fprintf(opt.Log, "[%s] "+format+"\n", append([]any{task.Name}, a...)...)
-		}
-	}
-
 	work, err := os.MkdirTemp("", "factory-"+task.Name+"-")
 	if err != nil {
 		return Run{}, err
@@ -108,7 +94,19 @@ func RunTask(ctx context.Context, m llm.Model, task Task, opt Options) (Run, err
 	if err := copyDir(filepath.Join(task.Dir, "starter"), work); err != nil {
 		return Run{}, err
 	}
-	run := Run{Task: task.Name, WorkDir: work}
+	return RunIn(ctx, m, task.Name, work, opt)
+}
+
+// New runner
+func RunIn(ctx context.Context, m llm.Model, name, work string, opt Options) (Run, error) {
+	start := time.Now()
+	logf := func(format string, a ...any) {
+		if opt.Log != nil {
+			fmt.Fprintf(opt.Log, "[%s] "+format+"\n", append([]any{name}, a...)...)
+		}
+	}
+
+	run := Run{Task: name, WorkDir: work}
 	logf("sandbox %s", work)
 
 	spec, _ := os.ReadFile(filepath.Join(work, "spec.md"))
@@ -133,14 +131,14 @@ func RunTask(ctx context.Context, m llm.Model, task Task, opt Options) (Run, err
 			}
 			logf("  gate %-5s %s (%s)", r.Name, mark, r.Duration.Round(time.Millisecond))
 		}
-/*  
-	What the switch does:
-	- Gates fail: the gate feedback goes back to the coder, as before.
-	- Gates pass, no reviewer: the run passes, as before.
-	- Gates pass, reviewer approves: the run passes.
-	- Gates pass, reviewer rejects: the reasons go back to the coder and it gets another attempt.
-	- Any failure: the budget check still runs before the feedback is sent.		
-  */
+		/*
+			What the switch does:
+			- Gates fail: the gate feedback goes back to the coder, as before.
+			- Gates pass, no reviewer: the run passes, as before.
+			- Gates pass, reviewer approves: the run passes.
+			- Gates pass, reviewer rejects: the reasons go back to the coder and it gets another attempt.
+			- Any failure: the budget check still runs before the feedback is sent.
+		*/
 		var feedback string
 		switch {
 		case !ok:

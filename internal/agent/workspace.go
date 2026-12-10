@@ -13,6 +13,21 @@ import (
 	"time"
 )
 
+// excluded are paths (relative to Root) the agent may never list, read or write.
+var excluded = []string{".git"}
+
+// isExcluded reports whether rel is an excluded path or inside one.
+// Cleaning first means "a/../.git/config" is caught too.
+func isExcluded(rel string) bool {
+	p := strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+rel)), "/")
+	for _, x := range excluded {
+		if p == x || strings.HasPrefix(p, x+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // Workspace is the sandbox the agent works in. Every tool call is confined
 // to Root. This is part of the HARNESS: rules the code enforces, not rules
 // the prompt merely asks for.
@@ -75,20 +90,36 @@ func (w Workspace) Execute(ctx context.Context, name string, raw json.RawMessage
 	case "list_files":
 		var files []string
 		err := filepath.WalkDir(w.Root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
+			if err != nil {
 				return err
 			}
 			rel, _ := filepath.Rel(w.Root, p)
+			if isExcluded(rel) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+
+			}
+			if d.IsDir() {
+				return nil
+			}
 			files = append(files, rel)
 			return nil
 		})
 		return strings.Join(files, "\n"), err
 
 	case "read_file":
+		if isExcluded(in.Path) {
+			return "", fmt.Errorf("refused: %s is excluded from the workspace", in.Path)
+		}
 		b, err := os.ReadFile(w.resolve(in.Path))
 		return string(b), err
 
 	case "write_file":
+		if isExcluded(in.Path) {
+			return "", fmt.Errorf("refused: %s is excluded from the workspace", in.Path)
+		}
 		if w.ReadOnly {
 			return "", fmt.Errorf("refused:  workspace privilege is read-only")
 		}
