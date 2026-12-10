@@ -1,0 +1,9 @@
+package wordcount
+
+import "testing"
+
+func TestHiddenWordCount(t *testing.T) {
+	check(t, "Hello, world! Hello.", map[string]int{"hello": 2, "world": 1})
+	check(t, "  spaced \t out\n ", map[string]int{"spaced": 1, "out": 1})
+	check(t, "!!! ...", map[string]int{})
+}

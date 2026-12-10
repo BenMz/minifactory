@@ -1,0 +1,12 @@
+package wordcount
+
+import "strings"
+
+// WordCount counts words. (Bug on purpose: forgets to lowercase.)
+func WordCount(s string) map[string]int {
+	out := map[string]int{}
+	for _, w := range strings.Fields(s) {
+		out[w]++
+	}
+	return out
+}

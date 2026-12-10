@@ -1,0 +1,42 @@
+package semver
+
+import "testing"
+
+func TestHiddenCompare(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"1.10.0", "1.9.0", 1},                    // numeric, not string, compare
+		{"1.0.10", "1.0.9", 1},                    // same for PATCH
+		{"1.0.0-alpha", "1.0.0", -1},              // prerelease is lower than release
+		{"1.0.0-rc.1", "1.0.0", -1},               // same, with a dotted prerelease
+		{"1.0.0-alpha.2", "1.0.0-alpha.10", -1},   // numeric identifiers compare numerically
+		{"1.0.0-alpha.1", "1.0.0-alpha.beta", -1}, // numeric is lower than non-numeric
+		{"1.0.0-alpha", "1.0.0-alpha.1", -1},      // more identifiers is higher
+		{"1.0.0-Beta", "1.0.0-alpha", -1},         // ASCII order, not case-insensitive
+		{"1.0.0-alpha", "1.0.0-beta", -1},         // plain ASCII order
+		{"1.0.0-1", "1.0.0-a", -1},                // all-digit prerelease
+		{"1.0.0+build.1", "1.0.0+build.2", 0},     // build metadata ignored
+		{"1.0.0-alpha+x", "1.0.0-alpha+y", 0},     // build metadata after a prerelease
+		{"1.0.0-rc.1+b", "1.0.0", -1},             // prerelease still counts with build
+		{"2.0.0-alpha", "1.9.9", 1},               // prerelease only matters for equal cores
+		// The full precedence chain from the SemVer 2.0 spec, pairwise.
+		{"1.0.0-alpha", "1.0.0-alpha.1", -1},
+		{"1.0.0-alpha.1", "1.0.0-alpha.beta", -1},
+		{"1.0.0-alpha.beta", "1.0.0-beta", -1},
+		{"1.0.0-beta", "1.0.0-beta.2", -1},
+		{"1.0.0-beta.2", "1.0.0-beta.11", -1},
+		{"1.0.0-beta.11", "1.0.0-rc.1", -1},
+		{"1.0.0-rc.1", "1.0.0", -1},
+	}
+	for _, c := range cases {
+		if got := Compare(c.a, c.b); got != c.want {
+			t.Errorf("Compare(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+		// Swapping the arguments must flip the sign.
+		if got := Compare(c.b, c.a); got != -c.want {
+			t.Errorf("Compare(%q, %q) = %d, want %d", c.b, c.a, got, -c.want)
+		}
+	}
+}

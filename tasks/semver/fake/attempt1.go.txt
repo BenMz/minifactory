@@ -1,0 +1,90 @@
+package semver
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Compare returns -1, 0 or 1 by SemVer 2.0 precedence.
+func Compare(a, b string) int {
+	coreA, preA := split(a)
+	coreB, preB := split(b)
+
+	ca, cb := strings.Split(coreA, "."), strings.Split(coreB, ".")
+	for i := 0; i < 3; i++ {
+		if c := cmpNum(ca[i], cb[i]); c != 0 {
+			return c
+		}
+	}
+
+	switch {
+	case preA == "" && preB == "":
+		return 0
+	case preA == "":
+		return 1
+	case preB == "":
+		return -1
+	}
+
+	ia, ib := strings.Split(preA, "."), strings.Split(preB, ".")
+	for i := 0; i < len(ia) && i < len(ib); i++ {
+		if c := cmpIdent(ia[i], ib[i]); c != 0 {
+			return c
+		}
+	}
+	return cmpInt(len(ia), len(ib))
+}
+
+// split drops build metadata and separates the core from the prerelease.
+func split(v string) (core, pre string) {
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	if i := strings.IndexByte(v, '-'); i >= 0 {
+		return v[:i], v[i+1:]
+	}
+	return v, ""
+}
+
+func cmpIdent(a, b string) int {
+	na, aNum := isNum(a)
+	nb, bNum := isNum(b)
+	switch {
+	case aNum && bNum:
+		return cmpInt(na, nb)
+	case aNum:
+		return -1
+	case bNum:
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+func cmpNum(a, b string) int {
+	na, _ := strconv.Atoi(a)
+	nb, _ := strconv.Atoi(b)
+	return cmpInt(na, nb)
+}
+
+func isNum(s string) (int, bool) {
+	if s == "" {
+		return 0, false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}

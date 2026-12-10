@@ -1,0 +1,15 @@
+package wordcount
+
+import "strings"
+
+// WordCount counts words case-insensitively, ignoring edge punctuation.
+func WordCount(s string) map[string]int {
+	out := map[string]int{}
+	for _, w := range strings.Fields(s) {
+		w = strings.ToLower(strings.Trim(w, `.,!?;:"'`))
+		if w != "" {
+			out[w]++
+		}
+	}
+	return out
+}
