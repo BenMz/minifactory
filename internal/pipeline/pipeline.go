@@ -13,19 +13,13 @@ import (
 )
 
 type Config struct {
-	Repo    string
-	Tracker tracker.Tracker
-	Model   llm.Model
-	Opt     factory.Options
-}
-
-func git(ctx context.Context, dir string, args ...string) error {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, out)
-	}
-	return nil
+	Repo     string
+	Tracker  tracker.Tracker
+	Model    llm.Model
+	Opt      factory.Options
+	Token    string
+	BotName  string
+	BotEmail string
 }
 
 func Process(ctx context.Context, conf Config, iss tracker.Issue) (err error) {
@@ -40,7 +34,7 @@ func Process(ctx context.Context, conf Config, iss tracker.Issue) (err error) {
 		}
 	}()
 
-	dir, err := checkout(ctx, conf.Repo, iss) //err is reused
+	dir, err := checkout(ctx, conf, iss) //err is reused
 	if err != nil {
 		return err
 	}
@@ -64,13 +58,13 @@ func Process(ctx context.Context, conf Config, iss tracker.Issue) (err error) {
 
 // checkout clones the repo into a temp dir and writes the issue as spec.md,
 // which is excluded from git so it never ends up in the PR.
-func checkout(ctx context.Context, repo string, iss tracker.Issue) (string, error) {
+func checkout(ctx context.Context, c Config, iss tracker.Issue) (string, error) {
 	dir, err := os.MkdirTemp("", fmt.Sprintf("issue-%d-", iss.Number))
 	if err != nil {
 		return "", err
 	}
-	if out, err := exec.CommandContext(ctx, "gh", "repo", "clone", repo, dir).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("gh repo clone: %v: %s", err, out)
+	if err := c.git(ctx, "", "clone", "https://github.com/"+c.Repo+".git", dir); err != nil {
+		return "", err
 	}
 	spec := "# " + iss.Title + "\n\n" + iss.Body + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "spec.md"), []byte(spec), 0o644); err != nil {
@@ -96,11 +90,28 @@ func ship(ctx context.Context, c Config, iss tracker.Issue, dir string, run fact
 		{"push", "-u", "origin", branch},
 	}
 	for _, s := range steps {
-		if err := git(ctx, dir, s...); err != nil {
+		if err := c.git(ctx, dir, s...); err != nil {
 			return "", err
 		}
 	}
 	body := fmt.Sprintf("Closes #%d\n\nBuilt by minifactory: gates passed after %d attempt(s), %d tokens, %d tool calls.",
 		iss.Number, len(run.Attempts), run.Usage.Total(), run.ToolCalls)
 	return c.Tracker.OpenPR(ctx, branch, iss.Title, body)
+}
+
+func (c Config) git(ctx context.Context, dir string, args ...string) error {
+	// Force gh as the credential helper, so pushes use GH_TOKEN, never the
+	// user's keychain login.
+	args = append([]string{"-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"}, args...)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GH_TOKEN="+c.Token,
+		"GIT_AUTHOR_NAME="+c.BotName, "GIT_AUTHOR_EMAIL="+c.BotEmail,
+		"GIT_COMMITTER_NAME="+c.BotName, "GIT_COMMITTER_EMAIL="+c.BotEmail,
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, out)
+	}
+	return nil
 }

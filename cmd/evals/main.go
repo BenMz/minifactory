@@ -44,13 +44,13 @@ func main() {
 	if *verbose {
 		opt.Log = os.Stdout
 	}
-  if *review {
-      opt.ReviewerModel, err = llm.NewOpenRouterFromEnv()
-      if err != nil {
-          fmt.Fprintln(os.Stderr, err)
-          os.Exit(1)
-      }
-  }
+	if *review {
+		opt.ReviewerModel, err = llm.NewOpenRouterFromEnv()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 
 	scores := evals.Run(context.Background(), tasks, newModel, opt, *workers)
 	evals.Print(os.Stdout, *label, scores)

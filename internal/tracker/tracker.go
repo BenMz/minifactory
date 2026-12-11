@@ -1,9 +1,11 @@
 package tracker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -24,15 +26,22 @@ type Tracker interface {
 	OpenPR(ctx context.Context, branch, title, body string) (url string, err error)
 }
 
-type GH struct{ Repo string }
+type GH struct {
+	Repo  string
+	Token string
+}
 
 var _ Tracker = GH{} // compile error if GH is missing a method
 
 func (g GH) gh(ctx context.Context, args ...string) ([]byte, error) {
 	args = append(args, "-R", g.Repo)
-	out, err := exec.CommandContext(ctx, "gh", args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Env = append(os.Environ(), "GH_TOKEN="+g.Token)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("gh %s: %v: %s", strings.Join(args, " "), err, out)
+			return out, fmt.Errorf("gh %s: %v: %s", strings.Join(args, " "), err, stderr.String())
 	}
 	return out, nil
 }

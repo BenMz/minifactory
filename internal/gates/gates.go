@@ -51,7 +51,7 @@ func (c Command) Check(ctx context.Context, dir string) Result {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, c.Args[0], c.Args[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Env = sandboxEnv()
 	out, err := cmd.CombinedOutput()
 	return Result{
 		Name:     c.Label,
@@ -95,4 +95,16 @@ func Tail(s string, n int) string {
 		return s
 	}
 	return "...(truncated)...\n" + s[len(s)-n:]
+}
+
+// sandboxEnv passes only what go needs. Secrets in the parent env
+// (API keys, GH_TOKEN) never reach model-written code.
+func sandboxEnv() []string {
+	env := []string{"GOWORK=off", "CGO_ENABLED=1"}
+	for _, k := range []string{"PATH", "HOME", "GOPATH", "GOCACHE", "GOMODCACHE", "TMPDIR"} {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
